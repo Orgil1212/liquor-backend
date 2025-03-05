@@ -2,10 +2,10 @@ package models
 
 import "gorm.io/gorm"
 
-// Сагсны бүтэц
+// 🛒 Сагсны модел
 type Cart struct {
 	gorm.Model
-	UserID    uint `json:"user_id"`    // Хэрэглэгчийн ID
-	ProductID uint `json:"product_id"` // Бүтээгдэхүүний ID
-	Quantity  int  `json:"quantity"`   // Тоо ширхэг
+	UserID    uint `json:"user_id" gorm:"not null"`                               // 🆔 Хэрэглэгчийн ID
+	ProductID uint `json:"product_id" gorm:"not null"`                            // 🛍 Бүтээгдэхүүний ID
+	Quantity  uint `json:"quantity" gorm:"not null;default:1;check:quantity > 0"` // 🔢 Тоо ширхэг
 }

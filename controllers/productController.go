@@ -100,22 +100,58 @@ func CreateProduct(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"message": "Product added successfully", "product": product})
 }
 
-func DeleteProduct(c *gin.Context) {
-	// URL-аас `id` авах
-	id := c.Param("id")
+// Бүтээгдэхүүнүүдийн тоог авах API
+func GetProductsCount(c *gin.Context) {
+	var products []models.Product
+	result := config.DB.Find(&products)
 
-	// Өгөгдлийн санд тухайн бүтээгдэхүүн байгаа эсэхийг шалгах
-	var product models.Product
-	if err := config.DB.First(&product, id).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Product not found"})
+	if result.Error != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": result.Error.Error()})
 		return
 	}
 
-	// Бүтээгдэхүүнийг устгах
-	if err := config.DB.Delete(&product).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete product"})
-		return
-	}
-
-	c.JSON(http.StatusOK, gin.H{"message": "Product deleted successfully"})
+	c.JSON(http.StatusOK, gin.H{"count": len(products)})
 }
+
+// Хэрэглэгчийн сагсанд байгаа бүтээгдэхүүний тоог авах
+func GetCartCount(c *gin.Context) {
+	userID := c.Param("user_id")
+	var cartItems []models.Cart
+	if err := config.DB.Where("user_id = ?", userID).Find(&cartItems).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch cart"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"count": len(cartItems)})
+}
+
+// Захиалгуудын тоог авах
+func GetOrdersCount(c *gin.Context) {
+	var orders []models.Order
+	if err := config.DB.Find(&orders).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to fetch orders"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"count": len(orders)})
+}
+
+// func DeleteProduct(c *gin.Context) {
+// 	// URL-аас `id` авах
+// 	id := c.Param("id")
+
+// 	// Өгөгдлийн санд тухайн бүтээгдэхүүн байгаа эсэхийг шалгах
+// 	var product models.Product
+// 	if err := config.DB.First(&product, id).Error; err != nil {
+// 		c.JSON(http.StatusNotFound, gin.H{"error": "Product not found"})
+// 		return
+// 	}
+
+// 	// Бүтээгдэхүүнийг устгах
+// 	if err := config.DB.Delete(&product).Error; err != nil {
+// 		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to delete product"})
+// 		return
+// 	}
+
+// 	c.JSON(http.StatusOK, gin.H{"message": "Product deleted successfully"})
+// }

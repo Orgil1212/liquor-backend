@@ -1,44 +1,93 @@
 package controllers
 
 import (
-	"github.com/dgrijalva/jwt-go"
+	"fmt"
+	"liquor-store/config"
+	"liquor-store/models"
+	"net/http"
+
 	"github.com/gin-gonic/gin"
 )
 
-func AdminMiddleware() gin.HandlerFunc {
-	return func(c *gin.Context) {
-		// Authorization header-аас токеныг авах
-		tokenString := c.GetHeader("Authorization")
+// 📌 Админ хяналтын самбарын өгөгдлийг авах
+func GetAdminDashboard(c *gin.Context) {
+	var products []models.Product
+	var cartItems []models.Cart
+	var orders []models.Order
+	var users []models.User
 
-		if tokenString == "" {
-			c.JSON(401, gin.H{"error": "Токен байхгүй байна!"})
-			c.Abort()
-			return
-		}
+	// 📌 Бүх бүтээгдэхүүн авах
+	productCount := config.DB.Find(&products).RowsAffected
 
-		// "Bearer " текстийг устгах
-		tokenString = tokenString[7:]
+	// 📌 Бүх сагсны өгөгдөл авах
+	cartCount := config.DB.Find(&cartItems).RowsAffected
 
-		// JWT токеныг шалгах
-		claims := &jwt.MapClaims{}
-		token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
-			return []byte("your-secret-key"), nil
-		})
+	// 📌 Бүх захиалга авах
+	orderCount := config.DB.Find(&orders).RowsAffected
 
-		if err != nil || !token.Valid {
-			c.JSON(401, gin.H{"error": "Хүчингүй токен!"})
-			c.Abort()
-			return
-		}
+	// 📌 Бүх хэрэглэгчийн мэдээлэл авах
+	userCount := config.DB.Find(&users).RowsAffected
 
-		// Role талбарыг шалгах
-		role, ok := (*claims)["role"].(string)
-		if !ok || role != "admin" {
-			c.JSON(403, gin.H{"error": "Энэ үйлдлийг хийх эрхгүй байна!"})
-			c.Abort()
-			return
-		}
+	// ✅ JSON форматтай өгөгдлийг буцаах
+	c.JSON(http.StatusOK, gin.H{
+		"total_products":  productCount,
+		"total_cartItems": cartCount,
+		"total_orders":    orderCount,
+		"total_users":     userCount,
+		"products":        products,
+		"cart_items":      cartItems,
+		"orders":          orders,
+		"users":           users,
+	})
+}
 
-		c.Next() // Middleware-г дамжих
+// ❌ Бараа устгах API
+func DeleteProduct(c *gin.Context) {
+	productID := c.Param("id")
+
+	if err := config.DB.Delete(&models.Product{}, productID).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Бүтээгдэхүүнийг устгах үед алдаа гарлаа!"})
+		return
 	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Бүтээгдэхүүн амжилттай устгагдлаа!"})
+}
+
+// ❌ Захиалга устгах API
+func DeleteOrder(c *gin.Context) {
+	orderID := c.Param("id")
+
+	if err := config.DB.Delete(&models.Order{}, orderID).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Захиалга устгах үед алдаа гарлаа!"})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "Захиалга амжилттай устгагдлаа!"})
+}
+
+// ❌ Сагсны бүтээгдэхүүнийг устгах API
+func DeleteCartItem(c *gin.Context) {
+	cartID := c.Param("id")
+
+	// 📌 ID байгаа эсэхийг шалгах
+	if cartID == "" || cartID == "undefined" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Сагсны бүтээгдэхүүн устгах ID буруу байна!"})
+		return
+	}
+
+	fmt.Println("🚀 PostgreSQL дээр сагсны бүтээгдэхүүн устгах хүсэлт ирлээ:", cartID)
+
+	// 📌 PostgreSQL DELETE Query
+	query := `DELETE FROM carts WHERE id = $1`
+	result := config.DB.Exec(query, cartID)
+
+	// 📌 Нөлөөлсөн мөрний тоо (устгагдсан эсэхийг шалгах)
+	rowsAffected := result.RowsAffected
+	if rowsAffected == 0 {
+		c.JSON(http.StatusNotFound, gin.H{"error": "Сагсны бүтээгдэхүүн олдсонгүй!"})
+		return
+	}
+
+	fmt.Println("✅ Сагсны бүтээгдэхүүн амжилттай устлаа:", cartID)
+	c.JSON(http.StatusOK, gin.H{"message": "Сагсны бүтээгдэхүүн амжилттай устгагдлаа!"})
 }

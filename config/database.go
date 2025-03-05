@@ -19,7 +19,7 @@ func ConnectDatabase() {
 	}
 
 	// AutoMigrate ашиглан хүснэгтийг шинэчлэх
-	database.AutoMigrate(&models.Product{})
+	database.AutoMigrate(&models.Cart{})
 
 	DB = database
 }

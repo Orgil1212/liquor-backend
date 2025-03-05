@@ -32,12 +32,18 @@ func SetupRouter() *gin.Engine {
 		api.GET("/products", controllers.GetProducts)              // Бүтээгдэхүүн авах
 		api.POST("/products", controllers.CreateProduct)           // Бүтээгдэхүүн нэмэх
 		api.PUT("/update-profile", controllers.UpdateProfile)      // 📌 Профайл шинэчлэх API
-		api.DELETE("/api/products/:id", controllers.DeleteProduct) //
-		api.POST("/api/cart", controllers.AddToCart)               // 🛒 Сагсанд нэмэх
-		api.GET("/api/cart/:user_id", controllers.GetCart)         // 📦 Хэрэглэгчийн сагсыг авах
-		api.DELETE("/api/cart/:id", controllers.RemoveFromCart)    // ❌ Сагснаас бүтээгдэхүүн хасах
+		api.DELETE("/products/:id", controllers.DeleteProduct)     //
+		api.POST("/cart", controllers.AddToCart)                   // 🛒 Сагсанд нэмэх
+		api.DELETE("/cart/:id", controllers.RemoveFromCart)        // ❌ Сагснаас бүтээгдэхүүн хасах
+		api.GET("/products/count", controllers.GetProductsCount)   // Бүтээгдэхүүнүүдийн тоо авах
+		api.GET("/cart/:user_id/count", controllers.GetCartCount)  // Сагсанд байгаа бүтээгдэхүүний тоо авах
+		api.GET("/admin/dashboard", controllers.GetAdminDashboard) // 🛠 Админ Dashboard API
+		api.POST("/order", controllers.CreateOrder)                // 📝 Захиалга үүсгэх
+		api.GET("/cart/:user_id", controllers.GetCart)
+		api.DELETE("/admin/products/:id", controllers.DeleteProduct) // Бүтээгдэхүүн устгах
+		api.DELETE("/admin/orders/:id", controllers.DeleteOrder)     // Захиалга устгах
+		api.DELETE("/admin/cart/:id", controllers.DeleteCartItem)    // Сагсны бүтээгдэхүүн устгах
 
-		// Админ API
 		admin := api.Group("/admin")
 		admin.Use(AdminMiddleware()) // Админ middleware ашиглах
 		{
