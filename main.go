@@ -4,17 +4,24 @@ import (
 	"fmt"
 	"liquor-store/config"
 	"liquor-store/routes"
-	"liquor-store/utils"
+
+	"github.com/joho/godotenv"
 )
 
 func main() {
-	code := utils.GenerateVerificationCode()
-	fmt.Println("Баталгаажуулах код:", code)
-	// Өгөгдлийн сантай холбогдох
+	// ⏳ .env ачааллах
+	godotenv.Load()
+
+	// 📦 DB холболt
 	config.ConnectDatabase()
-	// Серверийг эхлүүлэх
+
+	// ✅ Бүх route болон middleware-тай Gin engine-ээ авна
 	r := routes.SetupRouter()
-	r.Static("/uploads", "./uploads")
+
+	// 🖼 Зурагны зам (uploads)
+	r.Static("/api/uploads", "./uploads")
+
+	// 🚀 Сервер асаах
 	fmt.Println("🚀 Сервер 8080 порт дээр ажиллаж байна...")
-	r.Run(":8080") // Серверийг 8080 порт дээр ажиллуулах
+	r.Run(":8080")
 }

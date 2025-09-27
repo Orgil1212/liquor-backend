@@ -1,6 +1,8 @@
 package controllers
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"liquor-store/config"
 	"liquor-store/models" // 📌 Санамсаргүй тоо үүсгэх сан
 	"net/http"
@@ -35,28 +37,31 @@ func VerifyCode(c *gin.Context) {
 		VerificationCode string `json:"verification_code"`
 	}
 
-	// Имэйл болон кодыг авах
 	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Бүх талбарууд шаардлагатай!"})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Мэдээлэл дутуу байна!"})
 		return
 	}
 
-	// Хэрэглэгчийн мэдээллийг олох
 	var user models.User
 	if err := config.DB.Where("email = ?", input.Email).First(&user).Error; err != nil {
 		c.JSON(http.StatusNotFound, gin.H{"error": "Хэрэглэгч олдсонгүй!"})
 		return
 	}
 
-	// Үүсгэсэн кодтой харьцуулах
 	if user.VerificationCode != input.VerificationCode {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Төрөл код буруу байна!"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Код буруу байна!"})
 		return
 	}
 
-	// Баталгаажуулалт
 	user.Verified = true
 	config.DB.Save(&user)
 
-	c.JSON(http.StatusOK, gin.H{"message": "Имэйл амжилттай баталгаажсан!"})
+	c.JSON(http.StatusOK, gin.H{"message": "Имэйл амжилттай баталгаажлаа!"})
+}
+
+// 32 тэмдэгт token үүсгэх
+func GenerateVerificationToken() (string, error) {
+	bytes := make([]byte, 16)
+	_, err := rand.Read(bytes)
+	return hex.EncodeToString(bytes), err
 }

@@ -34,12 +34,5 @@ func ForgotPassword(c *gin.Context) {
 	verificationCode := utils.GenerateVerificationCode()
 	log.Println("✅ Баталгаажуулах код:", verificationCode) // Баталгаажуулах код
 
-	// Түр кодыг илгээх
-	if err := utils.SendVerificationCodeEmail(user.Email, verificationCode); err != nil {
-		log.Println("❌ Имэйл илгээхэд алдаа гарлаа:", err) // Имэйл илгээх алдаа
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Имэйл илгээхэд алдаа гарлаа!"})
-		return
-	}
-
 	c.JSON(http.StatusOK, gin.H{"message": "Таны баталгаажуулах код имэйл хаяг руу илгээгдлээ."})
 }

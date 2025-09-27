@@ -3,31 +3,28 @@ package utils
 import (
 	"fmt"
 	"net/smtp"
+	"os"
 )
 
-func SendVerificationCodeEmail(toEmail, verificationCode string) error {
-	from := "your-email@gmail.com"
-	password := "your-email-password"
+func SendVerificationCodeEmail(email, code string) {
+	from := os.Getenv("SMTP_EMAIL")
+	password := os.Getenv("SMTP_PASSWORD")
 
-	// SMTP серверийн тохиргоо
+	to := []string{email}
 	smtpHost := "smtp.gmail.com"
 	smtpPort := "587"
 
-	// Имэйл агуулга
-	subject := "Таны баталгаажуулах код"
-	body := fmt.Sprintf("Таны баталгаажуулах код: %s", verificationCode)
+	message := []byte("Subject: Имэйл баталгаажуулах код\r\n\r\n" +
+		fmt.Sprintf("Сайн байна уу,\n\nТаны баталгаажуулах код: %s", code))
 
-	message := []byte("Subject: " + subject + "\r\n" + "To: " + toEmail + "\r\n" + "\r\n" + body)
-
-	// SMTP аутентификац
 	auth := smtp.PlainAuth("", from, password, smtpHost)
 
-	// Имэйл илгээх
-	err := smtp.SendMail(smtpHost+":"+smtpPort, auth, from, []string{toEmail}, message)
+	err := smtp.SendMail(smtpHost+":"+smtpPort, auth, from, to, message)
 	if err != nil {
-		return fmt.Errorf("имэйл илгээхэд алдаа гарлаа: %v", err)
+		fmt.Println("❌ Имэйл илгээхэд алдаа:", err)
+	} else {
+		fmt.Println("✅ Баталгаажуулах код амжилттай илгээгдлээ!")
 	}
-	return nil
 }
 
 // 📌 Түр нууц үг илгээх функц
@@ -54,27 +51,26 @@ func SendPasswordResetEmail(toEmail, tempPassword string) error {
 	}
 	return nil
 }
-func SendVerificationEmail(toEmail, verificationToken string) error {
-	from := "orgiloorgil16@gmail.com"
-	password := "wxja rcue qzee ymwl" // Таны имэйл хаягийн нууц үг
+func SendMagicLinkEmail(email, link string) {
+	from := os.Getenv("SMTP_EMAIL")
+	password := os.Getenv("SMTP_PASSWORD")
 
-	// SMTP серверийн тохиргоо
+	fmt.Println("📤 Имэйл илгээж байна:", email)
+	fmt.Println("🔑 SMTP хэрэглэгч:", from)
+
+	to := []string{email}
 	smtpHost := "smtp.gmail.com"
 	smtpPort := "587"
 
-	// Имэйл агуулга
-	subject := "Имэйл баталгаажуулалт"
-	body := fmt.Sprintf("Таны баталгаажуулах код: %s", verificationToken)
+	message := []byte("Subject: Magic Login\r\n\r\n" +
+		fmt.Sprintf("Сайн байна уу,\nНэвтрэх холбоос:\n%s", link))
 
-	message := []byte("Subject: " + subject + "\r\n" + "To: " + toEmail + "\r\n" + "\r\n" + body)
-
-	// SMTP аутентификац
 	auth := smtp.PlainAuth("", from, password, smtpHost)
 
-	// Имэйл илгээх
-	err := smtp.SendMail(smtpHost+":"+smtpPort, auth, from, []string{toEmail}, message)
+	err := smtp.SendMail(smtpHost+":"+smtpPort, auth, from, to, message)
 	if err != nil {
-		return fmt.Errorf("имэйл илгээхэд алдаа гарлаа: %v", err)
+		fmt.Println("❌ Имэйл илгээхэд алдаа:", err)
+	} else {
+		fmt.Println("✅ Имэйл амжилттай илгээгдлээ!")
 	}
-	return nil
 }

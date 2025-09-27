@@ -9,24 +9,11 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-// Хэрэглэгчийн профайлыг шинэчлэх API
+// ✅ Хэрэглэгчийн профайлыг шинэчлэх API (email verify-н шалгалтыг арилгасан)
 func UpdateProfile(c *gin.Context) {
-	var input struct {
-		Address string `json:"address"`
-		Email   string `json:"email"`
-		Phone   string `json:"phone"`
-	}
-
-	// Клиентээс ирсэн JSON өгөгдлийг авах
-	if err := c.ShouldBindJSON(&input); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "JSON өгөгдөл буруу байна!"})
-		return
-	}
-
-	// Токен-аас хэрэглэгчийн ID авах
 	tokenString := c.GetHeader("Authorization")
 	if tokenString == "" {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Токен байхгүй байна!"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Token missing!"})
 		return
 	}
 
@@ -38,42 +25,44 @@ func UpdateProfile(c *gin.Context) {
 	token, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
 		return []byte("your-secret-key"), nil
 	})
-
 	if err != nil || !token.Valid {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "Хүчингүй токен!"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "Invalid token!"})
 		return
 	}
 
-	userID, ok := (*claims)["id"].(float64)
+	userIDFloat, ok := (*claims)["id"].(float64)
 	if !ok {
-		c.JSON(http.StatusBadRequest, gin.H{"error": "Хэрэглэгчийн ID олдсонгүй!"})
+		c.JSON(http.StatusUnauthorized, gin.H{"error": "User ID not found in token!"})
+		return
+	}
+	userID := uint(userIDFloat)
+
+	var updateData struct {
+		Email   string `json:"email"`
+		Phone   string `json:"phone"`
+		Address string `json:"address"`
+	}
+	if err := c.BindJSON(&updateData); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "Invalid data!"})
 		return
 	}
 
-	// Өгөгдлийн сангаас хэрэглэгчийг авах
+	db := config.DB
+
 	var user models.User
-	if err := config.DB.First(&user, int(userID)).Error; err != nil {
-		c.JSON(http.StatusNotFound, gin.H{"error": "Хэрэглэгч олдсонгүй!"})
+	if err := db.First(&user, userID).Error; err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": "User not found!"})
 		return
 	}
 
-	// Шинэ утгуудыг оноох
-	user.Address = input.Address
-	user.Email = input.Email
-	user.Phone = input.Phone
+	user.Email = updateData.Email
+	user.Phone = updateData.Phone
+	user.Address = updateData.Address
 
-	if err := config.DB.Save(&user).Error; err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{"error": "Өгөгдөл хадгалахад алдаа гарлаа!"})
+	if err := db.Save(&user).Error; err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "Failed to update profile"})
 		return
 	}
 
-	// Хэрэглэгчийн шинэ мэдээллийг буцаах
-	c.JSON(http.StatusOK, gin.H{
-		"message": "Profile updated successfully!",
-		"user": gin.H{
-			"address": user.Address,
-			"email":   user.Email,
-			"phone":   user.Phone,
-		},
-	})
+	c.JSON(http.StatusOK, gin.H{"user": user})
 }

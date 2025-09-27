@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"liquor-store/config"
 	"liquor-store/models"
+	"liquor-store/utils"
 	"math/rand" // 📌 Санамсаргүй тоо үүсгэх сан
 	"net/http"
 	"time"
@@ -12,6 +13,8 @@ import (
 	"github.com/dgrijalva/jwt-go"
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/argon2"
+
+	"gorm.io/gorm"
 )
 
 const (
@@ -64,6 +67,35 @@ func GetProfile(c *gin.Context) {
 		"id":    user.ID,
 		"email": user.Email,
 		"name":  user.Name,
+		"role":  user.Role,
+		"exp":   time.Now().Add(time.Hour * 72).Unix(),
+	})
+}
+func AuthRequired(c *gin.Context) {
+	userRaw, exists := c.Get("user")
+	if !exists {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "Нэвтрэх шаардлагатай!",
+		})
+		return
+	}
+
+	user, ok := userRaw.(models.User)
+	if !ok {
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "Хэрэглэгчийн мэдээлэл хүчингүй байна!",
+		})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"message": "Нэвтэрсэн хэрэглэгч",
+		"user": gin.H{
+			"id":    user.ID,
+			"name":  user.Name,
+			"email": user.Email,
+			"role":  user.Role,
+		},
 	})
 }
 
@@ -74,37 +106,33 @@ func Register(c *gin.Context) {
 		Password string `json:"password"`
 	}
 
-	// JSON өгөгдлийг авах
 	if err := c.ShouldBindJSON(&input); err != nil {
 		c.JSON(400, gin.H{"error": "JSON өгөгдөл буруу байна!"})
 		return
 	}
 
-	// Нууц үг хамгийн багадаа 8 тэмдэгттэй байх ёстой
 	if len(input.Password) < 8 {
 		c.JSON(400, gin.H{"error": "Нууц үг хамгийн багадаа 8 тэмдэгттэй байх ёстой!"})
 		return
 	}
 
-	// Имэйл давхцахгүй эсэхийг шалгах
 	var existingUser models.User
 	if err := config.DB.Where("email = ?", input.Email).First(&existingUser).Error; err == nil {
 		c.JSON(400, gin.H{"error": "Энэ имэйл аль хэдийн бүртгэгдсэн байна!"})
 		return
 	}
 
-	// Хэрэглэгчийн мэдээллийг бэлтгэх
-	verificationToken := fmt.Sprintf("%x", time.Now().UnixNano()) // Токен үүсгэх
+	// 6 оронтой баталгаажуулах код
+	code := fmt.Sprintf("%06d", rand.Intn(1000000))
 
 	user := models.User{
-		Name:              input.Name,
-		Email:             input.Email,
-		Password:          input.Password,
-		Verified:          false,
-		VerificationToken: verificationToken, // Токеныг хадгалах
+		Name:             input.Name,
+		Email:            input.Email,
+		Password:         input.Password,
+		Verified:         false,
+		VerificationCode: code,
 	}
 
-	// Нууц үгийг шифрлэх
 	hashedPassword, salt, err := hashPassword(input.Password)
 	if err != nil {
 		c.JSON(500, gin.H{"error": "Нууц үгийг шифрлэхэд алдаа гарлаа!"})
@@ -113,15 +141,16 @@ func Register(c *gin.Context) {
 	user.Password = hashedPassword
 	user.Salt = salt
 
-	// Өгөгдлийн санд хадгалах
 	if err := config.DB.Create(&user).Error; err != nil {
 		c.JSON(500, gin.H{"error": "Өгөгдлийн санд хадгалах үед алдаа гарлаа!"})
 		return
 	}
 
+	// 📤 Баталгаажуулах код имэйлээр илгээх
+	utils.SendVerificationCodeEmail(user.Email, code)
+
 	c.JSON(200, gin.H{
-		"message":            "Бүртгэл амжилттай! Имэйлээ шалгана уу.",
-		"verification_token": user.VerificationToken,
+		"message": "Бүртгэл амжилттай! Имэйлээ шалгаад кодоо оруулна уу.",
 	})
 }
 
@@ -161,7 +190,7 @@ func comparePassword(hashedPassword, salt, password string) bool {
 	return hashedPassword == fmt.Sprintf("%x", newHash)
 }
 
-// Нэвтрэх функц
+// Нэвтрэх функ
 func Login(c *gin.Context) {
 	var input struct {
 		Email    string `json:"email"`
@@ -169,63 +198,61 @@ func Login(c *gin.Context) {
 	}
 
 	if err := c.ShouldBindJSON(&input); err != nil {
-		fmt.Println("❌ JSON Parse Error:", err)
 		c.JSON(400, gin.H{"error": err.Error()})
 		return
 	}
 
 	var user models.User
 	if err := config.DB.Where("email = ?", input.Email).First(&user).Error; err != nil {
-		fmt.Println("❌ User not found")
+		// ❌ Email байхгүй үед лог бичнэ
+		config.DB.Exec("INSERT INTO login_logs (email, ip, status) VALUES (?, ?, ?)", input.Email, c.ClientIP(), "fail")
+
 		c.JSON(401, gin.H{"error": "Хэрэглэгч олдсонгүй!"})
 		return
 	}
 
-	// Нууц үгийг шалгах
+	if !user.Verified {
+		config.DB.Exec("INSERT INTO login_logs (email, ip, status) VALUES (?, ?, ?)", input.Email, c.ClientIP(), "fail")
+
+		c.JSON(401, gin.H{"error": "⚠️ Имэйл баталгаажаагүй байна!"})
+		return
+	}
+
 	if !comparePassword(user.Password, user.Salt, input.Password) {
-		fmt.Println("❌ Incorrect password")
+		// ❌ Нууц үг буруу үед лог бичнэ
+		config.DB.Exec("INSERT INTO login_logs (email, ip, status) VALUES (?, ?, ?)", input.Email, c.ClientIP(), "fail")
+
 		c.JSON(401, gin.H{"error": "Нууц үг буруу байна!"})
 		return
 	}
 
+	// ✅ Амжилттай нэвтрэлт → лог бичнэ
+	config.DB.Exec("INSERT INTO login_logs (email, ip, status) VALUES (?, ?, ?)", user.Email, c.ClientIP(), "success")
+
 	// JWT үүсгэх
 	token, err := GenerateJWT(user)
 	if err != nil {
-		fmt.Println("❌ JWT generation failed:", err)
 		c.JSON(500, gin.H{"error": "JWT үүсгэхэд алдаа гарлаа!"})
 		return
 	}
 
-	// ✅ Debug Log - JSON Response харах
-	responseData := gin.H{"token": token, "message": "Login successful"}
-	fmt.Println("✅ Sending JSON Response:", responseData)
-
-	// ✅ JSON өгөгдлийг зөв буцаах
-	c.JSON(200, responseData)
-}
-
-func GetAllUsers(c *gin.Context) {
-	var users []models.User
-
-	// Бүх хэрэглэгчийн өгөгдлийг авах
-	if err := config.DB.Find(&users).Error; err != nil {
-		c.JSON(500, gin.H{"error": "Хэрэглэгчдийн жагсаалтыг авахад алдаа гарлаа!"})
-		return
-	}
-
-	// Хэрэглэгчдийн жагсаалтыг буцаах
-	c.JSON(200, gin.H{"users": users})
+	c.JSON(200, gin.H{
+		"token":   token,
+		"message": "Амжилттай нэвтэрлээ!",
+	})
 }
 
 func GenerateJWT(user models.User) (string, error) {
 	token := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
-		"id":    user.ID,
-		"email": user.Email,
-		"role":  user.Role, // Role талбар ашиглаж байгаа хэсэг
-		"exp":   time.Now().Add(time.Hour * 72).Unix(),
+		"id":       user.ID,
+		"email":    user.Email,
+		"role":     user.Role,
+		"verified": user.Verified, // 👈 verified талбарыг нэмнэ
+		"exp":      time.Now().Add(time.Hour * 72).Unix(),
 	})
 	return token.SignedString([]byte("your-secret-key"))
 }
+
 func CheckUserExists(c *gin.Context) {
 	var input struct {
 		Email string `json:"email"`
@@ -247,4 +274,31 @@ func CheckUserExists(c *gin.Context) {
 
 func GenerateTemporaryPassword() string {
 	return fmt.Sprintf("%06d", rand.Intn(1000000))
+}
+
+func DecodeJWT(tokenString string) (*jwt.Token, error) {
+	secretKey := []byte("your-secret-key")
+	return jwt.Parse(tokenString, func(token *jwt.Token) (interface{}, error) {
+		return secretKey, nil
+	})
+}
+
+func GetCategoryById(c *gin.Context) {
+	// Get the category ID from the URL parameter
+	id := c.Param("id")
+
+	var category models.Category
+
+	// Assuming you're using GORM, find the category by ID
+	if err := config.DB.First(&category, id).Error; err != nil {
+		if err == gorm.ErrRecordNotFound {
+			c.JSON(http.StatusNotFound, gin.H{"error": "Category not found"})
+		} else {
+			c.JSON(http.StatusInternalServerError, gin.H{"error": "Unable to fetch category"})
+		}
+		return
+	}
+
+	// Return the category
+	c.JSON(http.StatusOK, category)
 }
